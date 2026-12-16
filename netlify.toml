@@ -1,0 +1,7 @@
+# Preview deployments (optional). Connect the repo in Netlify; every pull request gets its own link.
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

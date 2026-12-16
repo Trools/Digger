@@ -1,0 +1,71 @@
+# CI for Digger. Owner: Opus. Qwen's GitHub token has no Workflows permission,
+# so it cannot change this file.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, tests, build, scope
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Scope check (qwen/* branches)
+        if: github.event_name == 'pull_request'
+        env:
+          BRANCH: ${{ github.head_ref }}
+          BASE_REF: origin/${{ github.base_ref }}
+        run: node scripts/check-scope.mjs
+
+  hidden:
+    name: Hidden acceptance tests
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.HIDDEN_TESTS_TOKEN != '' }}
+      IS_QWEN: ${{ startsWith(github.head_ref, 'qwen/') }}
+    steps:
+      - name: Hidden tests token missing
+        if: env.HAS_TOKEN != 'true'
+        run: |
+          echo "::warning::HIDDEN_TESTS_TOKEN is not set; hidden tests skipped."
+          if [ "$IS_QWEN" = "true" ]; then echo "Qwen pull requests require hidden tests."; exit 1; fi
+      - uses: actions/checkout@v4
+        if: env.HAS_TOKEN == 'true'
+      - uses: actions/checkout@v4
+        if: env.HAS_TOKEN == 'true'
+        with:
+          repository: ${{ github.repository_owner }}/digger-hidden-tests
+          token: ${{ secrets.HIDDEN_TESTS_TOKEN }}
+          path: _hidden
+      - uses: actions/setup-node@v4
+        if: env.HAS_TOKEN == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.HAS_TOKEN == 'true'
+        run: npm ci
+      - name: Run hidden tests (summary only)
+        if: env.HAS_TOKEN == 'true'
+        run: node scripts/run-hidden.mjs _hidden
