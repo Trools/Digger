@@ -17,8 +17,6 @@ export function createRng(seed: number): Rng {
   // Normalise the seed to a 32-bit unsigned integer. `>>> 0` works for 0 and
   // negative numbers too; Math.floor accepts non-integer seeds.
   let state = Math.floor(seed) >>> 0;
-  // Avoid a degenerate all-zero state so different seeds stay well separated.
-  if (state === 0) state = 0x9e3779b9;
 
   function next(): number {
     // mulberry32: fast, well-distributed 32-bit generator.
