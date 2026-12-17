@@ -2,7 +2,7 @@
 import type { GameState, ShopAction } from '../core/types';
 import { CYCLE, OIL, RAID, WORLD } from '../core/balance';
 import { cargoCapacity, cargoCount, cargoValue } from '../core/cargo';
-import { notImplemented } from '../core/notImplemented';
+
 import { refillCost } from '../core/oil';
 import { upgradeCost } from '../core/shop';
 
@@ -58,8 +58,9 @@ export function formatHud(state: GameState): HudText {
  * - Digging makes no difference.
  */
 export function bagFullMessage(state: GameState): string | null {
-  void state;
-  return notImplemented('T20');
+  if (state.status !== 'playing' || state.cycle.phase !== 'dig') return null;
+  if (cargoCount(state.cargo) < cargoCapacity(state.bagLevel)) return null;
+  return state.player.y > 0 ? 'Bag full! Go up to sell' : 'Bag full! Sell your cargo';
 }
 
 export interface ShopOption {

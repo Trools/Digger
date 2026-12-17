@@ -3,10 +3,12 @@
 // all text and shop options come from the pure helpers in src/ui/hud.ts.
 import Phaser from 'phaser';
 import type { GameState, ShopAction } from '../core/types';
-import { formatHud, isShopOpen, shopView } from '../ui/hud';
+import { bagFullMessage, formatHud, isShopOpen, shopView } from '../ui/hud';
 
 const TEXT_COLOUR = '#ffffff';
 const WARNING_COLOUR = '#ff4444';
+const BAG_FULL_COLOUR = '#1b1410';
+const BAG_FULL_BG = '#f2c14e';
 const BUTTON_COLOUR = 0x2e7d32;
 const BUTTON_DISABLED_COLOUR = 0x555555;
 const BUTTON_TEXT_COLOUR = '#ffffff';
@@ -25,6 +27,7 @@ export class HudScene extends Phaser.Scene {
   private cargoText!: Phaser.GameObjects.Text;
   private coinsText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
+  private bagFullText!: Phaser.GameObjects.Text;
   private buttons: ShopButton[] = [];
 
   constructor() {
@@ -44,6 +47,20 @@ export class HudScene extends Phaser.Scene {
       .text(width - 8, 8, '', { ...style, align: 'right' })
       .setOrigin(1, 0)
       .setDepth(101);
+
+    // Bag-full message: one centred line just below the HUD text.
+    this.bagFullText = this.add
+      .text(width / 2, 116, '', {
+        fontFamily: 'monospace',
+        fontSize: '22px',
+        color: BAG_FULL_COLOUR,
+        backgroundColor: BAG_FULL_BG,
+        padding: { x: 8, y: 4 },
+        align: 'center',
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(101)
+      .setVisible(false);
 
     // Shop buttons: a row of four along the bottom.
     const buttonW = Math.floor(width / 4) - 8;
@@ -94,6 +111,13 @@ export class HudScene extends Phaser.Scene {
     this.cargoText.setText(hud.cargo);
     this.coinsText.setText(hud.coins);
     this.timerText.setText(hud.timer).setColor(hud.warning ? WARNING_COLOUR : TEXT_COLOUR);
+
+    const bagFull = bagFullMessage(state);
+    if (bagFull === null) {
+      this.bagFullText.setVisible(false);
+    } else {
+      this.bagFullText.setVisible(true).setText(bagFull);
+    }
 
     // The buttons are only shown while the shop is open (at the surface, not digging).
     const open = isShopOpen(state);
