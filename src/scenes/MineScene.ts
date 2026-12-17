@@ -6,6 +6,7 @@ import { newGame, step } from '../core/game';
 import { getTile } from '../core/grid';
 import { keyToAction, keyToDirection, touchToDirection } from '../ui/input';
 import { cameraScrollY } from '../ui/camera';
+import { clampDt, sceneForState } from '../ui/flow';
 
 /** Largest tile size in pixels; shrunk in create() so the whole world width fits the view. */
 const MAX_TILE = 24;
@@ -128,14 +129,15 @@ export class MineScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     const state = this.registry.get('state') as GameState;
     const input = this.buildInput();
-    const dtMs = Math.min(Math.max(delta, 0), 100);
+    const dtMs = clampDt(delta);
     const result = step(state, input, dtMs);
     this.registry.set('state', result.state);
     this.draw(result.state);
 
-    // Raid started: hand the game loop over to RaidScene.
-    if (result.state.cycle.phase === 'raid') {
-      this.scene.start('raid');
+    // Scene switch: raid started or game over -> hand the game loop over.
+    const next = sceneForState(result.state);
+    if (next !== 'mine') {
+      this.scene.start(next);
     }
   }
 
