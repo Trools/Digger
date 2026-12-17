@@ -2,6 +2,7 @@
 import type { GameState, ShopAction } from '../core/types';
 import { CYCLE, OIL, RAID, WORLD } from '../core/balance';
 import { cargoCapacity, cargoCount, cargoValue } from '../core/cargo';
+import { refillCost } from '../core/oil';
 import { upgradeCost } from '../core/shop';
 
 export interface HudText {
@@ -55,6 +56,11 @@ export interface ShopOption {
   readonly enabled: boolean;
 }
 
+/** True when the shop is open: the phase is 'dig', the player is at y = 0 and not digging. */
+export function isShopOpen(state: GameState): boolean {
+  return state.cycle.phase === 'dig' && state.player.y === 0 && state.dig === null;
+}
+
 /**
  * The four shop options, always in this order: sell, buy-drill, buy-bag, refill.
  * Labels: 'Sell cargo (+X)' where X = cargoValue; 'Drill level N' and 'Bag level N' where N is the
@@ -65,7 +71,7 @@ export interface ShopOption {
  * refill enabled if oil < OIL.capacity and coins >= 1.
  */
 export function shopView(state: GameState): ShopOption[] {
-  const atSurface = state.cycle.phase === 'dig' && state.player.y === 0 && state.dig === null;
+  const atSurface = isShopOpen(state);
 
   const sellEnabled = atSurface && cargoCount(state.cargo) > 0;
   const sell: ShopOption = {
@@ -91,11 +97,10 @@ export function shopView(state: GameState): ShopOption[] {
     enabled: atSurface && bagCost !== null && state.coins >= bagCost,
   };
 
-  const refillCost = (OIL.capacity - state.oil) * OIL.pricePerUnit;
   const refill: ShopOption = {
     action: 'refill',
     label: 'Refill oil',
-    cost: refillCost,
+    cost: refillCost(state.oil),
     enabled: atSurface && state.oil < OIL.capacity && state.coins >= 1,
   };
 

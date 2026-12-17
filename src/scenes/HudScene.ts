@@ -3,7 +3,7 @@
 // all text and shop options come from the pure helpers in src/ui/hud.ts.
 import Phaser from 'phaser';
 import type { GameState, ShopAction } from '../core/types';
-import { formatHud, shopView } from '../ui/hud';
+import { formatHud, isShopOpen, shopView } from '../ui/hud';
 
 const TEXT_COLOUR = '#ffffff';
 const WARNING_COLOUR = '#ff4444';
@@ -95,10 +95,14 @@ export class HudScene extends Phaser.Scene {
     this.coinsText.setText(hud.coins);
     this.timerText.setText(hud.timer).setColor(hud.warning ? WARNING_COLOUR : TEXT_COLOUR);
 
+    // The buttons are only shown while the shop is open (at the surface, not digging).
+    const open = isShopOpen(state);
     const options = shopView(state);
     for (let i = 0; i < this.buttons.length; i++) {
       const button = this.buttons[i]!;
       const option = options[i]!;
+      button.bg.setVisible(open);
+      button.label.setVisible(open);
       button.label.setText(
         option.cost === null ? option.label : `${option.label}\n${option.cost}c`,
       );
