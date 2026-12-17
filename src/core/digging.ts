@@ -1,14 +1,15 @@
 // T04: tile hardness and dig duration.
 import type { TileKind } from './types';
-import { notImplemented } from './notImplemented';
+import { DIG, DRILL_LEVELS, TILE_HARDNESS } from './balance';
 
 /**
  * Hardness of a tile: 'air' is 0, 'bedrock' is Infinity, everything else
  * comes from TILE_HARDNESS in balance.ts.
  */
 export function tileHardness(kind: TileKind): number {
-  void kind;
-  return notImplemented('T04');
+  if (kind === 'air') return 0;
+  if (kind === 'bedrock') return Infinity;
+  return TILE_HARDNESS[kind];
 }
 
 /**
@@ -18,6 +19,10 @@ export function tileHardness(kind: TileKind): number {
  * - Throws RangeError if drillLevel is not an integer index of DRILL_LEVELS.
  */
 export function digDurationMs(kind: TileKind, drillLevel: number): number {
-  void kind; void drillLevel;
-  return notImplemented('T04');
+  if (!Number.isInteger(drillLevel) || drillLevel < 0 || drillLevel >= DRILL_LEVELS.length) {
+    throw new RangeError(`drillLevel must be an integer index of DRILL_LEVELS, got ${drillLevel}`);
+  }
+  if (kind === 'air') return 0;
+  if (kind === 'bedrock') return Infinity;
+  return Math.round((DIG.baseMs * tileHardness(kind)) / DRILL_LEVELS[drillLevel]!.speed);
 }
