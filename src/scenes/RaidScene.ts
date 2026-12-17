@@ -40,6 +40,10 @@ export class RaidScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     const laneY = Math.floor(height * LANE_Y);
+    // Fields keep their values when the scene starts again for the next raid: reset them.
+    this.goblins = [];
+    this.heldDirs = [];
+    this.touchMove = 0;
 
     // The road: a strip across the screen.
     this.lane = this.add
@@ -50,7 +54,7 @@ export class RaidScene extends Phaser.Scene {
     this.gate = this.add
       .rectangle(laneToScreenX(0, width), laneY, GATE_W, GATE_H, GATE_COLOUR)
       .setOrigin(0.5, 1);
-    const barX = laneToScreenX(0, width) - BAR_W / 2;
+    const barX = Math.max(8, laneToScreenX(0, width) - BAR_W / 2);
     const barY = laneY - GATE_H - 16;
     this.gateBarBg = this.add.rectangle(barX, barY, BAR_W, BAR_H, GATE_BAR_BG_COLOUR).setOrigin(0, 0);
     this.gateBar = this.add.rectangle(barX, barY, BAR_W, BAR_H, GATE_BAR_COLOUR).setOrigin(0, 0);
