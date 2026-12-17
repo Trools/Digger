@@ -21,3 +21,5 @@ You are implementing ONE ticket. The ticket is in `spec/tickets/TNN/ticket.md` a
 
 ## Learned rules
 <!-- Opus adds short "Do X, not Y" rules here from code reviews. Keep this list under 40 items. -->
+- Use the helpers from earlier tickets (map lookups, `refillCost`, `upgradeCost`, `cargoValue`), not your own version of the same formula. Look for one in `src/core/` before you calculate something.
+- Check that health is above zero when a rule says "alive", not only that the entry is still in the list.
