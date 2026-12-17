@@ -1,6 +1,6 @@
-// Phaser entry point. T19 replaces the placeholder scene with the real game loop.
+// Phaser entry point. T16: the game starts in MineScene. T19 will wire up scene switching.
 import Phaser from 'phaser';
-import { BootScene } from './scenes/BootScene';
+import { MineScene } from './scenes/MineScene';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -12,5 +12,5 @@ new Phaser.Game({
     width: 540,
     height: 960,
   },
-  scene: [BootScene],
+  scene: [MineScene],
 });
