@@ -10,7 +10,7 @@ export function raidOutcome(raid: Raid): RaidOutcome {
   if (raid.gateHp <= 0) {
     return 'lost';
   }
-  if (raid.spawned >= raid.total && raid.goblins.length === 0) {
+  if (raid.spawned >= raid.total && !raid.goblins.some((g) => g.hp > 0)) {
     return 'won';
   }
   return 'ongoing';
