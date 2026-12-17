@@ -108,10 +108,12 @@ export class MineScene extends Phaser.Scene {
     };
     this.input.on('pointerdown', onPointerDown);
     this.input.on('pointerup', onPointerUp);
+    this.input.on('pointerupoutside', onPointerUp);
     this.input.on('pointerout', onPointerUp);
     this.events.once('shutdown', () => {
       this.input.off('pointerdown', onPointerDown);
       this.input.off('pointerup', onPointerUp);
+      this.input.off('pointerupoutside', onPointerUp);
       this.input.off('pointerout', onPointerUp);
     });
   }
