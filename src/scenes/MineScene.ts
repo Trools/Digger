@@ -44,8 +44,12 @@ export class MineScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
-    const state = newGame(1);
+    // Coming back from a won raid: keep the running game; only start a new one the first time.
+    const existing = this.registry.get('state') as GameState | undefined;
+    const state = existing ?? newGame(1);
     this.registry.set('state', state);
+    this.heldDirs = [];
+    this.touchDir = null;
     this.tile = Math.min(MAX_TILE, Math.floor(width / state.world.width));
     this.offsetX = Math.floor((width - this.tile * state.world.width) / 2);
     const TILE = this.tile;
@@ -70,8 +74,10 @@ export class MineScene extends Phaser.Scene {
     this.setupKeyboard();
     this.setupTouch(width, height);
 
-    // The HUD runs on top and only reads the state.
-    this.scene.launch('hud');
+    // The HUD runs on top and only reads the state. It keeps running during the raid.
+    if (!this.scene.isActive('hud')) {
+      this.scene.launch('hud');
+    }
   }
 
   private setupKeyboard(): void {
@@ -126,6 +132,11 @@ export class MineScene extends Phaser.Scene {
     const result = step(state, input, dtMs);
     this.registry.set('state', result.state);
     this.draw(result.state);
+
+    // Raid started: hand the game loop over to RaidScene.
+    if (result.state.cycle.phase === 'raid') {
+      this.scene.start('raid');
+    }
   }
 
   /** Held keys and touch zone -> one direction; plus any one-off shop action from the registry. */
