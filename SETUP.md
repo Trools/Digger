@@ -41,7 +41,7 @@ In the Digger repo: **Settings → Rules → Rulesets → New ruleset → New br
 - Rules: **Restrict deletions**, **Block force pushes**, **Require a pull request before merging** (1 approval; the worker can't approve its own pull requests), **Require status checks to pass**: add `Lint, types, tests, build, scope` and `Hidden acceptance tests`.
 
 **Ruleset B: "only qwen/** for the worker"**
-- Enforcement: **Active**. Target: **Include all branches**, then **Exclude by pattern** `qwen/**`.
+- Enforcement: **Active**. Target: **Include all branches**, then **Exclude by pattern** `qwen/**` and `main`. (Ruleset A protects `main`. Without this second exclusion, nobody can merge without an admin override.)
 - Bypass list: **Repository admin** (you).
 - Rules: **Restrict creations**, **Restrict updates**, **Restrict deletions**.
 

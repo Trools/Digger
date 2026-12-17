@@ -25,7 +25,10 @@ export const DEFAULTS = {
   maxTurns: 60, // model turns per attempt
   attempts: 2, // fresh attempts per ticket before it is marked qwen-stuck
   maxCiRetries: 1, // automatic fixes after red CI, per pull request
-  maxOpenPrs: 3, // stop starting tickets when this many wait for review
+  maxOpenPrs: 40, // stop starting tickets when this many wait for review
+  requiredChecks: ['Lint, types, tests, build, scope', 'Hidden acceptance tests'], // must be green before new work builds on a pull request
+  ciPollSeconds: 30, // how often to look while CI is running
+  ciWaitMinutes: 30, // after this, stop waiting for CI and work on something else
   pollMinutes: 5,
   lockPort: 47615, // held while running, so two runners cannot run at once
 };

@@ -1,4 +1,7 @@
 // The few GitHub calls the runner needs, made as the worker account.
+
+const settled = new Set(); // pull requests that are green and need nothing, so they are not looked up again until they change
+
 export class GitHub {
   constructor(cfg, token) {
     this.cfg = cfg;
@@ -74,13 +77,34 @@ export class GitHub {
     return (await this.list('/pulls?state=open')).filter(mine).map((p) => ({
       number: p.number,
       branch: p.head.ref,
+      base: p.base.ref,
       sha: p.head.sha,
+      updated: p.updated_at,
       id: p.head.ref.match(/^qwen\/(T\d+)-/)[1],
     }));
   }
 
-  /** What a pull request needs from the worker, or null. Derived from GitHub, so a restart loses nothing. */
-  async feedback(pr) {
+  /**
+   * Where a pull request stands: { ci, feedback }. Derived from GitHub, so a restart loses nothing.
+   * ci is 'passed' (every required check is green), 'failed', 'running', or 'missing' when a result never came.
+   * feedback is what the worker has to fix, or null.
+   */
+  async inspect(pr) {
+    const key = `${this.cfg.repo} ${pr.number} ${pr.sha} ${pr.updated}`;
+    if (settled.has(key)) return { ci: 'passed', feedback: null };
+    const runs = (await this.repo('GET', `/commits/${pr.sha}/check-runs?per_page=100`)).check_runs.filter(
+      (r) => r.app?.slug === 'github-actions',
+    );
+    const failed = runs.filter((r) => ['failure', 'timed_out'].includes(r.conclusion));
+    const green = this.cfg.requiredChecks.every((name) => runs.some((r) => r.name === name && r.conclusion === 'success'));
+    const late = Date.now() - Date.parse(pr.updated) > this.cfg.ciWaitMinutes * 60000;
+    const ci = failed.length ? 'failed' : green ? 'passed' : late ? 'missing' : 'running';
+    const feedback = await this.feedback(pr, failed);
+    if (ci === 'passed' && !feedback) settled.add(key);
+    return { ci, feedback };
+  }
+
+  async feedback(pr, runs) {
     const commits = await this.list(`/pulls/${pr.number}/commits`);
     const lastPush = Date.parse(commits.at(-1).commit.committer.date);
     const reviews = (await this.list(`/pulls/${pr.number}/reviews`)).filter(
@@ -94,9 +118,6 @@ export class GitHub {
         .map((c) => `- ${c.path}${c.line ? `:${c.line}` : ''}: ${c.body}`);
       return { kind: 'review', text: ['The reviewer asked for changes:', latest.body, ...notes].filter(Boolean).join('\n') };
     }
-    const runs = (await this.repo('GET', `/commits/${pr.sha}/check-runs?per_page=100`)).check_runs.filter(
-      (r) => r.app?.slug === 'github-actions' && ['failure', 'timed_out'].includes(r.conclusion),
-    );
     if (!runs.length) return null;
     const hidden = runs.every((r) => r.name === 'Hidden acceptance tests');
     return {
@@ -124,8 +145,8 @@ export class GitHub {
     return this.repo('POST', `/issues/${number}/comments`, { body: text });
   }
 
-  createPr({ title, branch, body }) {
-    return this.repo('POST', '/pulls', { title, head: branch, base: 'main', body });
+  createPr({ title, branch, base, body }) {
+    return this.repo('POST', '/pulls', { title, head: branch, base, body });
   }
 }
 

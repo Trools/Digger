@@ -75,8 +75,12 @@ export class Workspace {
     return r.out.trim();
   }
 
-  /** Clean checkout of origin/main or of one of our own branches. Drops all local changes. */
-  async reset(branch, from = 'origin/main') {
+  /**
+   * Clean checkout of origin/main or of one of our own branches. Drops all local changes.
+   * base is what the scope check compares with: the branch this work is built on.
+   */
+  async reset(branch, from = 'origin/main', base = from) {
+    this.base = base;
     if (!existsSync(join(this.dir, '.git'))) {
       mkdirSync(dirname(this.dir), { recursive: true });
       await this.git(['clone', this.cfg.gitUrl, this.dir]);
@@ -93,9 +97,16 @@ export class Workspace {
     }
   }
 
+  /** Which tickets a branch contains: { done: ids with tests in place, specs: ids with a written ticket }. */
+  async ticketsOn(branch) {
+    const paths = (await this.git(['ls-tree', '-d', '--name-only', `origin/${branch}`, 'tests/', 'spec/tickets/'])).split('\n');
+    const ids = (dir) => new Set(paths.filter((p) => p.startsWith(dir)).map((p) => p.slice(dir.length)).filter((id) => /^T\d+$/.test(id)));
+    return { done: ids('tests/'), specs: ids('spec/tickets/') };
+  }
+
   npm(script) {
     if (!/^[\w:]+$/.test(script)) throw new Error('bad script name');
-    return run(`npm run ${script}`, [], { cwd: this.dir, shell: true, minutes: 10 });
+    return run(`npm run ${script}`, [], { cwd: this.dir, env: { ...cleanEnv(), BASE_REF: this.base }, shell: true, minutes: 10 });
   }
 
   async prepareTicket(id) {

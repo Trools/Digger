@@ -1,5 +1,5 @@
 // Decides what to do next, and takes one ticket or one revision from start to pushed branch.
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { allTicketIds, readTicket, visibleTestFiles } from '../scripts/lib.mjs';
 import { runAgent } from './agent.mjs';
@@ -7,18 +7,36 @@ import { publicText } from './github.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** The lowest-numbered ticket that is open, not stuck, not in review, and has all its dependencies merged. */
-export function pickTicket({ tickets, merged, issues, inReview }) {
+/**
+ * The lowest-numbered ticket that is open, not stuck, not merged or in review, and can be built on this branch:
+ * the branch has the written ticket (specs) and the finished work of every dependency (done).
+ */
+export function pickTicket({ tickets, merged, issues, inReview, done = merged, specs }) {
   return (
     tickets.find(
       (t) =>
         !merged.has(t.id) &&
+        !done.has(t.id) &&
+        (!specs || specs.has(t.id)) &&
         !inReview.has(t.id) &&
         issues.has(t.id) &&
         !issues.get(t.id).labels.includes('qwen-stuck') &&
-        t.depends_on.every((d) => merged.has(d)),
+        t.depends_on.every((d) => done.has(d)),
     ) ?? null
   );
+}
+
+/** The green pull requests whose whole chain down to main is green too. Only these may be built on. */
+export function solid(passed) {
+  const byBranch = new Map(passed.map((p) => [p.branch, p]));
+  return passed.filter((pr) => {
+    const seen = new Set();
+    for (let p = pr; p && !seen.has(p); p = byBranch.get(p.base)) {
+      if (p.base === 'main') return true;
+      seen.add(p);
+    }
+    return false;
+  });
 }
 
 export function branchFor(t) {
@@ -38,32 +56,53 @@ export class Worker {
     appendFileSync(join(this.logDir, `${id}.log`), line + '\n');
   }
 
-  /** What the runner would do now: { type: 'paused' | 'revise' | 'ticket' | 'idle', ... } */
+  /** What the runner would do now: { type: 'paused' | 'revise' | 'ticket' | 'wait' | 'idle', ... } */
   async plan() {
     if (await this.gh.paused()) return { type: 'paused' };
-    await this.ws.reset('main');
-    process.chdir(this.ws.dir); // scripts/lib.mjs reads tickets relative to the repository root
+    // Ask GitHub first and fetch main after that. The other way around, a pull request merged in between
+    // is in neither of them, and its ticket would be done twice.
     const issues = await this.gh.ticketIssues();
     const prs = await this.gh.openPrs();
+    await this.ws.reset('main');
+    process.chdir(this.ws.dir); // scripts/lib.mjs reads tickets relative to the repository root
+    const passed = [];
+    let running = null;
     for (const pr of prs) {
       const issue = issues.get(pr.id);
       if (!issue || issue.labels.includes('qwen-stuck')) continue;
-      const feedback = await this.gh.feedback(pr);
+      const { ci, feedback } = await this.gh.inspect(pr);
       if (feedback) return { type: 'revise', pr, issue, feedback };
+      if (ci === 'passed') passed.push(pr);
+      if (ci === 'running') running = pr;
     }
     if (prs.length >= this.cfg.maxOpenPrs) return { type: 'idle', why: `${prs.length} pull requests are waiting for review` };
+    // The next ticket usually builds on the newest pull request, so wait until that one is known to be good.
+    if (running) return { type: 'wait', why: `CI is running on pull request #${running.number}` };
+
     const tickets = allTicketIds().map(readTicket);
-    const merged = new Set(tickets.map((t) => t.id).filter((id) => existsSync(join('tests', id))));
-    const ticket = pickTicket({ tickets, merged, issues, inReview: new Set(prs.map((p) => p.id)) });
-    if (ticket) return { type: 'ticket', ticket, issue: issues.get(ticket.id) };
-    return { type: 'idle', why: merged.size === tickets.length ? 'all tickets are merged' : 'no ticket is ready; waiting for a merge or a stuck ticket' };
+    const main = await this.ws.ticketsOn('main');
+    const inReview = new Set(prs.map((p) => p.id));
+    // Build on the branch that already contains the most finished tickets; main itself comes last.
+    const bases = [];
+    for (const pr of solid(passed)) bases.push({ branch: pr.branch, pr, ...(await this.ws.ticketsOn(pr.branch)) });
+    bases.sort((a, b) => b.done.size - a.done.size || b.pr.number - a.pr.number);
+    bases.push({ branch: 'main', pr: null, ...main });
+    for (const base of bases) {
+      const ticket = pickTicket({ tickets, merged: main.done, issues, inReview, done: base.done, specs: base.specs });
+      if (ticket) return { type: 'ticket', ticket, issue: issues.get(ticket.id), base };
+    }
+    return {
+      type: 'idle',
+      why: tickets.every((t) => main.done.has(t.id)) ? 'all tickets are merged' : 'no ticket is ready; waiting for a review or a stuck ticket',
+    };
   }
 
-  /** Do one piece of work. Returns false when there was nothing to do. */
+  /** Do one piece of work. Returns true when something was done, 'wait' while CI runs, false when there was nothing to do. */
   async cycle() {
     const plan = await this.plan();
     if (plan.type === 'ticket') await this.doTicket(plan);
     else if (plan.type === 'revise') await this.doRevision(plan);
+    else if (plan.type === 'wait') return 'wait';
     else {
       this.log('runner', plan.type === 'paused' ? 'paused: an open issue has the label "pause"' : `nothing to do: ${plan.why}`);
       return false;
@@ -71,13 +110,13 @@ export class Worker {
     return true;
   }
 
-  async doTicket({ ticket: t, issue }) {
+  async doTicket({ ticket: t, issue, base }) {
     const branch = branchFor(t);
     await this.gh.addLabel(issue.number, 'qwen-working');
     let result;
     for (let attempt = 1; attempt <= this.cfg.attempts; attempt++) {
-      this.log(t.id, `attempt ${attempt} on ${branch}`);
-      await this.ws.reset(branch);
+      this.log(t.id, `attempt ${attempt} on ${branch}, built on ${base.branch}`);
+      await this.ws.reset(branch, `origin/${base.branch}`);
       await this.ws.prepareTicket(t.id);
       result = await this.agent(t, `${t.id}: ${t.title}`);
       if (result.status !== 'gaveup') break;
@@ -88,7 +127,8 @@ export class Worker {
     const pr = await this.gh.createPr({
       title: `${t.id}: ${t.title}`,
       branch,
-      body: `${publicText(result.text)}\n\nWritten by the model ${this.cfg.model} on QWENgine. The gate and the build pass there.\n\nCloses #${issue.number}`,
+      base: base.branch,
+      body: `${publicText(result.text)}\n\nWritten by the model ${this.cfg.model} on QWENgine. The gate and the build pass there.${base.pr ? `\n\nBuilt on pull request #${base.pr.number}. Merge that one first.` : ''}\n\nCloses #${issue.number}`,
     });
     await this.gh.removeLabel(issue.number, 'qwen-working');
     this.log(t.id, `opened pull request #${pr.number}`);
@@ -103,7 +143,7 @@ export class Worker {
     }
     this.log(t.id, `revising pull request #${pr.number}: ${feedback.kind}`);
     await this.gh.addLabel(issue.number, 'qwen-working');
-    await this.ws.reset(pr.branch, `origin/${pr.branch}`);
+    await this.ws.reset(pr.branch, `origin/${pr.branch}`, `origin/${pr.base}`);
     const result = await this.agent(t, `${t.id}: ${review ? 'changes from review' : 'fix after red CI'}`, feedback.text);
     if (result.status !== 'done') return this.stuck(t, issue, pr.number, result);
     await this.waitWhilePaused(t.id);
