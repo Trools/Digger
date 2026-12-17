@@ -2,7 +2,7 @@
 // Run from the repository root: npm run test:runner      (takes about a minute; installs packages in a temp folder)
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { after, before, test } from 'node:test';
 import { trim } from './agent.mjs';
 import { DEFAULTS } from './config.mjs';
 import { GitHub, publicText } from './github.mjs';
-import { branchFor, pickTicket, Worker } from './worker.mjs';
+import { branchFor, pickTicket, solid, Worker } from './worker.mjs';
 import { run, Workspace } from './workspace.mjs';
 
 const RNG = `import type { Rng } from './types';
@@ -109,7 +109,14 @@ const branch = 'qwen/T01-seeded-random-numbers';
 
 before(async () => {
   execFileSync('git', ['clone', '--quiet', '--bare', start, bare]);
-  git('branch', '-f', 'main', 'HEAD');
+  // The fake remote starts with no finished tickets, however far the real project is.
+  const seed = join(root, 'seed');
+  const inSeed = (...args) => execFileSync('git', ['-C', seed, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]);
+  execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seed]);
+  for (const d of readdirSync(join(seed, 'tests')).filter((name) => /^T\d+$/.test(name))) rmSync(join(seed, 'tests', d), { recursive: true });
+  inSeed('add', '-A');
+  inSeed('commit', '--quiet', '--allow-empty', '-m', 'no finished tickets');
+  inSeed('push', '--quiet', '--force', 'origin', 'HEAD:refs/heads/main');
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   cfg = { ...DEFAULTS, apiUrl: base, llmUrl: `${base}/v1`, gitUrl: bare, model: 'fake', maxTurns: 12, attempts: 1 };
@@ -123,9 +130,13 @@ after(() => {
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
+const green = DEFAULTS.requiredChecks.map((name) => ({ name, conclusion: 'success', app: { slug: 'github-actions' } }));
+let minute = 0;
+const now = () => new Date(Date.now() + ++minute).toISOString(); // different every time, as on GitHub when something changes
 const openPr = (overrides = {}) => {
-  hub.prs = [{ number: 50, user: { login: 'QWENgine' }, head: { ref: branch, sha: git('rev-parse', branch), repo: { full_name: 'Trools/Digger' } } }];
+  hub.prs = [{ number: 50, updated_at: now(), user: { login: 'QWENgine' }, base: { ref: 'main' }, head: { ref: branch, sha: git('rev-parse', branch), repo: { full_name: 'Trools/Digger' } } }];
   hub.commits = [{ commit: { message: 'T01', committer: { date: '2026-01-01T00:00:00Z' } } }];
+  hub.checks = green;
   Object.assign(hub, overrides);
 };
 
@@ -191,6 +202,8 @@ test('takes a ticket to a pull request, and keeps the model inside its files', {
   assert.equal(git('log', '--format=%s|%an|%ae', `main..${branch}`), 'T01: Seeded random numbers|QWENgine|77+QWENgine@users.noreply.github.com');
   const pr = hub.posts.find((p) => p.path === '/pulls').body;
   assert.equal(pr.head, branch);
+  assert.equal(pr.base, 'main');
+  assert.doesNotMatch(pr.body, /Built on/);
   assert.match(pr.body, /Closes #1$/);
   assert.doesNotMatch(pr.body, /@Trools|#9/);
   assert.deepEqual(labels(), ['qwen-ticket']);
@@ -203,6 +216,7 @@ test('ignores reviews from strangers, and acts on the owner’s', { timeout: 200
   assert.equal((await worker.plan()).type, 'idle');
 
   hub.reviews = [review('Trools'), review('stranger')];
+  hub.prs[0].updated_at = now();
   hub.inline = [{ user: { login: 'Trools' }, path: 'src/core/rng.ts', line: 16, body: 'Better message, please.' }];
   asked.length = 0;
   script.push([['write_file', { path: 'src/core/rng.ts', content: RNG2 }], ['finish', { summary: 'Better message.' }]]);
@@ -213,6 +227,41 @@ test('ignores reviews from strangers, and acts on the owner’s', { timeout: 200
   assert.doesNotMatch(task, /stranger/);
   assert.equal(git('log', '--format=%s', `main..${branch}`), 'T01: changes from review\nT01: Seeded random numbers');
   assert.deepEqual(labels(), ['qwen-ticket']);
+});
+
+test('builds the next ticket on work that is green but not merged yet', { timeout: 200000 }, async () => {
+  resetHub();
+  const digging = readFileSync(join(start, 'src/core/digging.ts'), 'utf8').replaceAll('\r\n', '\n');
+  hub.issues.push({ number: 4, title: 'T04: Dig duration', labels: [{ name: 'qwen-ticket' }] });
+
+  openPr({ checks: [] });
+  assert.equal(await worker.cycle(), 'wait');
+  openPr({ checks: green.slice(0, 1) });
+  assert.equal((await worker.plan()).type, 'wait');
+  openPr({ checks: [] });
+  hub.prs[0].updated_at = '2026-01-01T00:00:00Z'; // CI never answered: do not wait forever, and do not build on it
+  assert.equal((await worker.plan()).base.branch, 'main');
+  openPr();
+  hub.issues[0].labels.push({ name: 'qwen-stuck' });
+  assert.equal((await worker.plan()).base.branch, 'main');
+  hub.issues[0].labels.pop();
+
+  script.push([['write_file', { path: 'src/core/digging.ts', content: `${digging}\n// second version\n` }], ['finish', { summary: 'Done.' }]]);
+  assert.equal(await worker.cycle(), true);
+  const pr = hub.posts.find((p) => p.path === '/pulls').body;
+  assert.equal(pr.base, branch);
+  assert.match(pr.body, /Built on pull request #50/);
+  assert.deepEqual(git('diff', '--name-only', branch, pr.head).split('\n'), ['src/core/digging.ts', 'tests/T04/digging.test.ts']);
+  assert.ok(git('ls-tree', '--name-only', pr.head, 'tests/').includes('tests/T01'));
+});
+
+test('only builds on a chain that is green all the way down', () => {
+  const a = { branch: 'a', base: 'main' };
+  const b = { branch: 'b', base: 'a' };
+  const c = { branch: 'c', base: 'b' };
+  assert.deepEqual(solid([a, b, c]), [a, b, c]);
+  assert.deepEqual(solid([a, c]), [a]);
+  assert.deepEqual(solid([b, c]), []);
 });
 
 test('marks the ticket stuck when CI stays red or the model is blocked', { timeout: 200000 }, async () => {

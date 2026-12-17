@@ -4,7 +4,7 @@ QWENgine is the server that runs the local Qwen model. This runner works there a
 
 ## Install it on QWENgine
 
-You need **git**, **Node 22+** and a running model server with an OpenAI-compatible address (Ollama, LM Studio, llama.cpp and vLLM all have one).
+You need **git**, **Node 22+ with npm** (on Ubuntu, npm is a separate package) and a running model server with an OpenAI-compatible address (Ollama, LM Studio, llama.cpp and vLLM all have one).
 
 **Never sign in to GitHub as Trools on this machine.** The rulesets only hold for an account that isn't an admin.
 
@@ -50,6 +50,14 @@ WantedBy=default.target
 
 To update the runner: stop it, run `git pull` in `digger-runner`, start it again.
 
+## How it keeps going without a review
+
+The runner does not wait for a review before it starts the next ticket. It builds on its newest pull request, as long as every required check on it is green, including the hidden tests, and the same is true for everything below it. Each pull request shows only its own ticket's changes, because its base is the branch it was built on.
+
+If a ticket fails its checks, the runner tries one fix. If that fails too, the ticket gets `qwen-stuck`, and the runner carries on with tickets that don't need it.
+
+**Merging these pull requests:** oldest first, with a **merge commit** (not squash or rebase, which would make the next pull request show old changes again). Before merging one, change the base of the pull request built on it to `main`.
+
 ## Control it from GitHub
 
 | You do | The runner does |
@@ -63,7 +71,7 @@ To update the runner: stop it, run `git pull` in `digger-runner`, start it again
 
 It sets these labels itself: `qwen-working` (busy with it), `qwen-stuck` (blocked or gave up; the reason is in a comment) and `hidden-fail` (hidden tests failed; it tries one fix by itself).
 
-It stops starting new tickets while 3 pull requests are open.
+It stops starting new tickets while 40 pull requests are open (`maxOpenPrs`).
 
 ## What keeps it safe
 

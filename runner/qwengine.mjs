@@ -115,17 +115,18 @@ async function main([command, ...flags]) {
     process.exitCode = 2;
     return;
   }
-  const { lockPort, pollMinutes } = loadConfig();
+  const { lockPort, pollMinutes, ciPollSeconds } = loadConfig();
   const held = await lock(lockPort);
   try {
     if (command === 'status') {
       const p = await (await start()).plan();
       if (p.type === 'paused') console.log('Paused.');
       else if (p.type === 'idle') console.log(`Nothing to do: ${p.why}.`);
-      else if (p.type === 'ticket') console.log(`Next: ${p.ticket.id} ${p.ticket.title}`);
+      else if (p.type === 'wait') console.log(`Waiting: ${p.why}.`);
+      else if (p.type === 'ticket') console.log(`Next: ${p.ticket.id} ${p.ticket.title} (built on ${p.base.branch})`);
       else console.log(`Next: revise pull request #${p.pr.number} (${p.feedback.kind})`);
     } else if (flags.includes('--once')) {
-      await (await start()).cycle();
+      if ((await (await start()).cycle()) === 'wait') console.log('Waiting for CI. Try again in a minute.');
     } else {
       let failures = 0;
       for (;;) {
@@ -138,7 +139,8 @@ async function main([command, ...flags]) {
           failures++;
           console.error(`${new Date().toISOString()} problem, will try again: ${e.message}`);
         }
-        if (!busy) await new Promise((r) => setTimeout(r, pollMinutes * 60000 * Math.min(2 ** failures, 12)));
+        if (busy === 'wait') await new Promise((r) => setTimeout(r, ciPollSeconds * 1000));
+        else if (!busy) await new Promise((r) => setTimeout(r, pollMinutes * 60000 * Math.min(2 ** failures, 12)));
       }
     }
   } finally {
