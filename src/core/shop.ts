@@ -1,6 +1,7 @@
 // T09: upgrades and oil refills.
 import type { Loadout, PurchaseFailure, UpgradeId } from './types';
 import { BAG_LEVELS, DRILL_LEVELS, OIL } from './balance';
+import { refillCost } from './oil';
 
 /**
  * Price of the next level of an upgrade, or null if it is already at the max level.
@@ -66,16 +67,15 @@ export function buyRefill(
   if (oil >= OIL.capacity) {
     return { ok: false, reason: 'full', coins, oil, amount: 0 };
   }
-  const missing = OIL.capacity - oil;
-  const refillCost = missing * OIL.pricePerUnit;
-  if (coins >= refillCost) {
-    return { ok: true, coins: coins - refillCost, oil: OIL.capacity, amount: missing };
+  const fullCost = refillCost(oil);
+  if (coins >= fullCost) {
+    return { ok: true, coins: coins - fullCost, oil: OIL.capacity, amount: OIL.capacity - oil };
   }
   const units = Math.floor(coins / OIL.pricePerUnit);
   if (units === 0) {
     return { ok: false, reason: 'funds', coins, oil, amount: 0 };
   }
-  const capped = Math.min(units, missing);
+  const capped = Math.min(units, OIL.capacity - oil);
   const price = Math.ceil(capped * OIL.pricePerUnit);
   return { ok: true, coins: coins - price, oil: oil + capped, amount: capped };
 }
