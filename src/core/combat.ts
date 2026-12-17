@@ -1,14 +1,23 @@
 // T12: the hero's automatic attack.
 import type { Goblin, Hero, Raid } from './types';
-import { notImplemented } from './notImplemented';
+import { COMBAT, RAID } from './balance';
 
 /**
  * The goblin the hero would attack: the one closest to hero.x with |goblin.x - hero.x| <= COMBAT.range.
  * Ties go to the lowest id. null if no goblin is in range.
  */
 export function findTarget(hero: Hero, goblins: readonly Goblin[]): Goblin | null {
-  void hero; void goblins;
-  return notImplemented('T12');
+  let best: Goblin | null = null;
+  let bestDist = Infinity;
+  for (const g of goblins) {
+    const dist = Math.abs(g.x - hero.x);
+    if (dist > COMBAT.range) continue;
+    if (dist < bestDist || (dist === bestDist && best !== null && g.id < best.id)) {
+      best = g;
+      bestDist = dist;
+    }
+  }
+  return best;
 }
 
 /**
@@ -25,6 +34,34 @@ export function tickCombat(
   raid: Raid,
   dtMs: number,
 ): { hero: Hero; raid: Raid; kills: number; coinsEarned: number } {
-  void hero; void raid; void dtMs;
-  return notImplemented('T12');
+  // 1. Cooldown ticks down.
+  let cooldownMs = Math.max(0, hero.cooldownMs - dtMs);
+
+  // 2. Attack if ready and a target is in range.
+  let goblins: readonly Goblin[] = raid.goblins;
+  let kills = 0;
+  let coinsEarned = 0;
+  if (cooldownMs === 0) {
+    const target = findTarget(hero, raid.goblins);
+    if (target !== null) {
+      cooldownMs = COMBAT.attackIntervalMs;
+      goblins = raid.goblins.map((g) =>
+        g.id === target.id ? { ...g, hp: g.hp - COMBAT.damage } : g,
+      );
+    }
+  }
+
+  // 3. Remove dead goblins and pay the bounty.
+  const alive = goblins.filter((g) => g.hp > 0);
+  if (alive.length < goblins.length) {
+    kills = 1;
+    coinsEarned = RAID.bounty;
+  }
+
+  return {
+    hero: { x: hero.x, cooldownMs },
+    raid: { ...raid, goblins: alive },
+    kills,
+    coinsEarned,
+  };
 }
