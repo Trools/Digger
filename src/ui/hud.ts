@@ -2,6 +2,7 @@
 import type { GameState, ShopAction } from '../core/types';
 import { CYCLE, OIL, RAID, WORLD } from '../core/balance';
 import { cargoCapacity, cargoCount, cargoValue } from '../core/cargo';
+import { notImplemented } from '../core/notImplemented';
 import { refillCost } from '../core/oil';
 import { upgradeCost } from '../core/shop';
 
@@ -46,6 +47,19 @@ export function formatHud(state: GameState): HudText {
   }
 
   return { depth, oil, cargo, coins, timer, warning };
+}
+
+/**
+ * T20: the message to show while the bag is full, or null when there is nothing to show.
+ * - Always null unless status is 'playing' and the phase is 'dig'.
+ * - The bag is full when cargoCount(cargo) >= cargoCapacity(bagLevel). Not full: null.
+ * - Full and underground (player.y > 0): 'Bag full! Go up to sell'
+ * - Full and at the surface (player.y = 0): 'Bag full! Sell your cargo'
+ * - Digging makes no difference.
+ */
+export function bagFullMessage(state: GameState): string | null {
+  void state;
+  return notImplemented('T20');
 }
 
 export interface ShopOption {
