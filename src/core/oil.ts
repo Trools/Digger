@@ -1,6 +1,7 @@
 // T07: lamp oil.
 import type { TileKind } from './types';
-import { notImplemented } from './notImplemented';
+import { OIL } from './balance';
+import { tileHardness } from './digging';
 
 /**
  * Oil cost of an action:
@@ -9,18 +10,20 @@ import { notImplemented } from './notImplemented';
  *           throw RangeError if it is missing, 'air' or 'bedrock')
  */
 export function oilCost(action: 'move' | 'dig', kind?: TileKind): number {
-  void action; void kind;
-  return notImplemented('T07');
+  if (action === 'move') return OIL.move;
+  if (kind === undefined || kind === 'air' || kind === 'bedrock') {
+    throw new RangeError(`oilCost('dig') requires a diggable tile kind, got ${String(kind)}`);
+  }
+  return OIL.digPerHardness * tileHardness(kind);
 }
 
 /** Spend oil. The result never goes below 0; empty is true when the result is exactly 0. */
 export function spendOil(oil: number, amount: number): { oil: number; empty: boolean } {
-  void oil; void amount;
-  return notImplemented('T07');
+  const remaining = Math.max(0, oil - amount);
+  return { oil: remaining, empty: remaining === 0 };
 }
 
 /** Coins to fill the tank completely: Math.ceil((OIL.capacity - oil) * OIL.pricePerUnit). Never negative. */
 export function refillCost(oil: number): number {
-  void oil;
-  return notImplemented('T07');
+  return Math.max(0, Math.ceil((OIL.capacity - oil) * OIL.pricePerUnit));
 }
