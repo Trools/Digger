@@ -7,8 +7,8 @@ import { getTile } from '../core/grid';
 import { keyToAction, keyToDirection, touchToDirection } from '../ui/input';
 import { cameraScrollY } from '../ui/camera';
 
-/** Tile size in pixels. */
-const TILE = 24;
+/** Largest tile size in pixels; shrunk in create() so the whole world width fits the view. */
+const MAX_TILE = 24;
 
 /** Colours for each tile kind. Minerals are clearly distinct from dirt/stone and from each other. */
 const TILE_COLOURS: Readonly<Record<TileKind, number>> = {
@@ -34,6 +34,9 @@ export class MineScene extends Phaser.Scene {
   private digBar!: Phaser.GameObjects.Rectangle;
   private heldDirs: Direction[] = [];
   private touchDir: Direction | null = null;
+  /** Tile size in pixels and left margin that centres the world horizontally. */
+  private tile = MAX_TILE;
+  private offsetX = 0;
 
   constructor() {
     super('mine');
@@ -43,6 +46,9 @@ export class MineScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const state = newGame(1);
     this.registry.set('state', state);
+    this.tile = Math.min(MAX_TILE, Math.floor(width / state.world.width));
+    this.offsetX = Math.floor((width - this.tile * state.world.width) / 2);
+    const TILE = this.tile;
 
     // One rectangle per tile, positioned by the camera each frame.
     this.tiles = [];
@@ -129,17 +135,16 @@ export class MineScene extends Phaser.Scene {
     if (pending !== undefined) {
       this.registry.set('pendingAction', undefined);
     }
-    if (dir !== undefined) {
-      return { dir };
-    }
-    if (pending !== undefined) {
-      return { action: pending };
-    }
-    return {};
+    return {
+      ...(dir !== undefined ? { dir } : {}),
+      ...(pending !== undefined ? { action: pending } : {}),
+    };
   }
 
   private draw(state: GameState): void {
     const { height } = this.scale;
+    const TILE = this.tile;
+    const left = this.offsetX;
     const scrollY = cameraScrollY(state.player.y, TILE, height, state.world.height);
 
     // Visible rows only.
@@ -149,19 +154,19 @@ export class MineScene extends Phaser.Scene {
       for (let x = 0; x < state.world.width; x++) {
         const rect = this.tiles[y * state.world.width + x];
         if (rect === undefined) continue;
-        rect.setPosition(x * TILE, y * TILE - scrollY);
+        rect.setPosition(left + x * TILE, y * TILE - scrollY);
         rect.setVisible(true);
         rect.setFillStyle(TILE_COLOURS[getTile(state.world, x, y)]);
       }
     }
 
     // Player.
-    this.player.setPosition(state.player.x * TILE, state.player.y * TILE - scrollY);
+    this.player.setPosition(left + state.player.x * TILE + 2, state.player.y * TILE - scrollY + 2);
 
     // Dig progress.
     const dig = state.dig;
     if (dig !== null) {
-      const tileX = dig.x * TILE;
+      const tileX = left + dig.x * TILE;
       const tileY = dig.y * TILE - scrollY;
       const fraction = dig.totalMs > 0 ? Math.min(1, dig.progressMs / dig.totalMs) : 1;
       this.digOverlay.setPosition(tileX, tileY).setVisible(true);

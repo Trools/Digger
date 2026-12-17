@@ -1,6 +1,5 @@
 // T13: has the raid been won or lost?
 import type { Raid, RaidOutcome } from './types';
-import { notImplemented } from './notImplemented';
 
 /**
  * - 'lost' if gateHp <= 0 (this wins over everything else).
@@ -8,6 +7,11 @@ import { notImplemented } from './notImplemented';
  * - otherwise 'ongoing'.
  */
 export function raidOutcome(raid: Raid): RaidOutcome {
-  void raid;
-  return notImplemented('T13');
+  if (raid.gateHp <= 0) {
+    return 'lost';
+  }
+  if (raid.spawned >= raid.total && !raid.goblins.some((g) => g.hp > 0)) {
+    return 'won';
+  }
+  return 'ongoing';
 }
