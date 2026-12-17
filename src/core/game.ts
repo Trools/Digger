@@ -1,6 +1,6 @@
 // T14 (dig phase) and T15 (raid phase): the game state and the main step function.
 import type { GameEvent, GameState, Input, StepResult } from './types';
-import { COMBAT, OIL, WORLD } from './balance';
+import { COMBAT, OIL, RAID, WORLD } from './balance';
 import { generateWorld } from './worldgen';
 import { getTile, isMineral, setTile } from './grid';
 import { digDurationMs } from './digging';
@@ -9,8 +9,10 @@ import { resolveMove } from './movement';
 import { oilCost, spendOil } from './oil';
 import { sellCargo } from './economy';
 import { buyRefill, buyUpgrade } from './shop';
-import { startCycle, tickCycle } from './cycle';
-import { startRaid } from './raid';
+import { endRaid, startCycle, tickCycle } from './cycle';
+import { startRaid, tickRaid } from './raid';
+import { tickCombat } from './combat';
+import { raidOutcome } from './outcome';
 
 /**
  * A new game: world = generateWorld(seed), player at (WORLD.spawnX, 0), oil = OIL.capacity,
@@ -77,9 +79,51 @@ export function step(state: GameState, input: Input, dtMs: number): StepResult {
     return { state, events: [] };
   }
 
-  // RAID PHASE (T15): left unchanged for now.
+  // RAID PHASE (T15).
   if (state.cycle.phase === 'raid') {
-    return { state, events: [] };
+    const events: GameEvent[] = [];
+    let next = state;
+    const raid = next.raid;
+    if (raid === null) {
+      // Defensive: a raid phase without a raid cannot advance.
+      return { state, events };
+    }
+
+    // 1. Hero moves along the lane.
+    const heroX = Math.min(
+      RAID.laneLength,
+      Math.max(0, next.hero.x + (input.heroMove ?? 0) * COMBAT.heroSpeed * dtMs / 1000),
+    );
+    next = { ...next, hero: { ...next.hero, x: heroX } };
+
+    // 2. Raid: goblins move, reach the gate, and spawn.
+    let raidState = tickRaid(raid, dtMs);
+
+    // 3. Combat: the hero attacks, dead goblins are removed, bounties are paid.
+    const combat = tickCombat(next.hero, raidState, dtMs);
+    raidState = combat.raid;
+    next = {
+      ...next,
+      hero: combat.hero,
+      raid: raidState,
+      coins: next.coins + combat.coinsEarned,
+    };
+    for (let i = 0; i < combat.kills; i += 1) {
+      events.push({ type: 'goblin-killed' });
+    }
+
+    // 4. Outcome.
+    const outcome = raidOutcome(raidState);
+    if (outcome === 'lost') {
+      next = { ...next, status: 'gameover' };
+      events.push({ type: 'game-over' });
+    } else if (outcome === 'won') {
+      const day = next.cycle.day;
+      next = { ...next, cycle: endRaid(next.cycle), raid: null };
+      events.push({ type: 'raid-won', day });
+    }
+
+    return { state: next, events };
   }
 
   const events: GameEvent[] = [];
