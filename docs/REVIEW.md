@@ -49,11 +49,10 @@ Don't change names, style or wording that is only a matter of taste.
 
 ## Review of the whole milestone
 
-When the last ticket of a milestone is merged, one fresh reviewer looks at everything together, once:
+When the last ticket of a milestone is merged, one fresh reviewer reads everything together, once. **The reviewer does not play the game. The owner does that.**
 1. Read `docs/GAME_DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/PLAN.md` ("What done means") and all of `src/`.
-2. Play it in Chromium in both sizes, from start to game over: dig, sell, upgrade, refill, run out of oil, be underground when the raid starts, survive a raid, reach day 2, lose.
-3. Look for what no single ticket shows: rules that contradict each other, code that is never used, steps the player can't understand, a game that is far too easy or too hard.
-4. Change nothing. Write the result in the review log under "Milestone review": whether it is ready for the owner, what to try, and what you would put in new tickets, most important first.
+2. Look in the code for what no single ticket shows: rules that contradict each other, parts that don't fit together, code that is never used.
+3. Change nothing. Write the result in the review log under "Milestone review": whether it is ready for the owner, what to try, and what you would put in new tickets, most important first.
 
 ## Learned from earlier reviews
 
