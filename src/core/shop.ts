@@ -1,6 +1,7 @@
 // T09: upgrades and oil refills.
 import type { Loadout, PurchaseFailure, UpgradeId } from './types';
-import { notImplemented } from './notImplemented';
+import { BAG_LEVELS, DRILL_LEVELS, OIL } from './balance';
+import { refillCost } from './oil';
 
 /**
  * Price of the next level of an upgrade, or null if it is already at the max level.
@@ -8,8 +9,10 @@ import { notImplemented } from './notImplemented';
  * to level L + 1 is LEVELS[L + 1].cost.
  */
 export function upgradeCost(id: UpgradeId, currentLevel: number): number | null {
-  void id; void currentLevel;
-  return notImplemented('T09');
+  const levels = id === 'drill' ? DRILL_LEVELS : BAG_LEVELS;
+  const next = currentLevel + 1;
+  if (next >= levels.length) return null;
+  return levels[next]!.cost;
 }
 
 /**
@@ -22,8 +25,31 @@ export function buyUpgrade(
   loadout: Loadout,
   id: UpgradeId,
 ): { ok: boolean; reason?: PurchaseFailure; loadout: Loadout } {
-  void loadout; void id;
-  return notImplemented('T09');
+  const cost = upgradeCost(id, id === 'drill' ? loadout.drillLevel : loadout.bagLevel);
+  if (cost === null) {
+    return { ok: false, reason: 'max', loadout };
+  }
+  if (loadout.coins < cost) {
+    return { ok: false, reason: 'funds', loadout };
+  }
+  if (id === 'drill') {
+    return {
+      ok: true,
+      loadout: {
+        ...loadout,
+        coins: loadout.coins - cost,
+        drillLevel: loadout.drillLevel + 1,
+      },
+    };
+  }
+  return {
+    ok: true,
+    loadout: {
+      ...loadout,
+      coins: loadout.coins - cost,
+      bagLevel: loadout.bagLevel + 1,
+    },
+  };
 }
 
 /**
@@ -38,6 +64,18 @@ export function buyRefill(
   coins: number,
   oil: number,
 ): { ok: boolean; reason?: PurchaseFailure; coins: number; oil: number; amount: number } {
-  void coins; void oil;
-  return notImplemented('T09');
+  if (oil >= OIL.capacity) {
+    return { ok: false, reason: 'full', coins, oil, amount: 0 };
+  }
+  const fullCost = refillCost(oil);
+  if (coins >= fullCost) {
+    return { ok: true, coins: coins - fullCost, oil: OIL.capacity, amount: OIL.capacity - oil };
+  }
+  const units = Math.floor(coins / OIL.pricePerUnit);
+  if (units === 0) {
+    return { ok: false, reason: 'funds', coins, oil, amount: 0 };
+  }
+  const capped = Math.min(units, OIL.capacity - oil);
+  const price = Math.ceil(capped * OIL.pricePerUnit);
+  return { ok: true, coins: coins - price, oil: oil + capped, amount: capped };
 }
