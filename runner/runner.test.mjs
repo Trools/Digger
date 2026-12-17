@@ -94,7 +94,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (path === '') return send({ permissions: hub.permissions });
   if (path === '/issues') return send(hub.issues.filter((i) => i.labels.some((l) => l.name === url.searchParams.get('labels'))));
-  if (path === '/pulls') return send(hub.prs);
+  if (path === '/pulls') {
+    hub.beforeList?.();
+    return send(hub.prs);
+  }
   if (path.endsWith('/commits')) return send(hub.commits);
   if (path.endsWith('/comments')) return send(hub.inline);
   if (path.endsWith('/reviews')) return send(hub.reviews);
@@ -253,6 +256,19 @@ test('builds the next ticket on work that is green but not merged yet', { timeou
   assert.match(pr.body, /Built on pull request #50/);
   assert.deepEqual(git('diff', '--name-only', branch, pr.head).split('\n'), ['src/core/digging.ts', 'tests/T04/digging.test.ts']);
   assert.ok(git('ls-tree', '--name-only', pr.head, 'tests/').includes('tests/T01'));
+});
+
+test('does not repeat a ticket that is merged while it is looking', { timeout: 100000 }, async () => {
+  resetHub();
+  openPr();
+  const before = git('rev-parse', 'main');
+  hub.beforeList = () => {
+    git('branch', '-f', 'main', branch);
+    hub.prs = [];
+  };
+  const plan = await worker.plan();
+  git('branch', '-f', 'main', before);
+  assert.equal(plan.type, 'idle');
 });
 
 test('only builds on a chain that is green all the way down', () => {

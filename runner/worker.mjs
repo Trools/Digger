@@ -59,10 +59,12 @@ export class Worker {
   /** What the runner would do now: { type: 'paused' | 'revise' | 'ticket' | 'wait' | 'idle', ... } */
   async plan() {
     if (await this.gh.paused()) return { type: 'paused' };
-    await this.ws.reset('main');
-    process.chdir(this.ws.dir); // scripts/lib.mjs reads tickets relative to the repository root
+    // Ask GitHub first and fetch main after that. The other way around, a pull request merged in between
+    // is in neither of them, and its ticket would be done twice.
     const issues = await this.gh.ticketIssues();
     const prs = await this.gh.openPrs();
+    await this.ws.reset('main');
+    process.chdir(this.ws.dir); // scripts/lib.mjs reads tickets relative to the repository root
     const passed = [];
     let running = null;
     for (const pr of prs) {
