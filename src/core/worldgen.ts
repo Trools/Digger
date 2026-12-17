@@ -1,7 +1,7 @@
 // T02: world generation.
-import type { World } from './types';
-import { WORLD } from './balance';
-import { notImplemented } from './notImplemented';
+import type { TileKind, World } from './types';
+import { MINERALS, ORE_ROLL_ORDER, WORLD } from './balance';
+import { createRng } from './rng';
 
 /**
  * Generate a new world from a seed.
@@ -19,8 +19,38 @@ import { notImplemented } from './notImplemented';
  * - Throws RangeError if width < 1 or height < 3.
  */
 export function generateWorld(seed: number, width: number = WORLD.width, height: number = WORLD.height): World {
-  void seed;
-  void width;
-  void height;
-  return notImplemented('T02');
+  if (width < 1) {
+    throw new RangeError('generateWorld: width must be >= 1');
+  }
+  if (height < 3) {
+    throw new RangeError('generateWorld: height must be >= 3');
+  }
+
+  const rng = createRng(seed);
+  const tiles: TileKind[] = new Array<TileKind>(width * height);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let tile: TileKind;
+      if (y === 0) {
+        tile = 'air';
+      } else if (y === 1) {
+        tile = 'dirt';
+      } else if (y === height - 1) {
+        tile = 'bedrock';
+      } else {
+        tile = y < WORLD.stoneDepth ? 'dirt' : 'stone';
+        for (const ore of ORE_ROLL_ORDER) {
+          const spec = MINERALS[ore];
+          if (spec.minDepth <= y && y <= spec.maxDepth && rng.chance(spec.chance)) {
+            tile = ore;
+            break;
+          }
+        }
+      }
+      tiles[y * width + x] = tile;
+    }
+  }
+
+  return { width, height, tiles };
 }
