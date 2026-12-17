@@ -1,10 +1,10 @@
 // T10: the day / raid timer.
 import type { Cycle, CycleEvent } from './types';
-import { notImplemented } from './notImplemented';
+import { CYCLE } from './balance';
 
 /** Day 1, dig phase, CYCLE.digPhaseMs remaining. */
 export function startCycle(): Cycle {
-  return notImplemented('T10');
+  return { phase: 'dig', day: 1, remainingMs: CYCLE.digPhaseMs };
 }
 
 /**
@@ -18,12 +18,25 @@ export function startCycle(): Cycle {
  * - Throws RangeError if dtMs is negative.
  */
 export function tickCycle(cycle: Cycle, dtMs: number): { cycle: Cycle; events: CycleEvent[] } {
-  void cycle; void dtMs;
-  return notImplemented('T10');
+  if (dtMs < 0) {
+    throw new RangeError(`dtMs must not be negative (got ${dtMs})`);
+  }
+  if (cycle.phase === 'raid') {
+    return { cycle, events: [] };
+  }
+  const remainingMs = Math.max(0, cycle.remainingMs - dtMs);
+  const events: CycleEvent[] = [];
+  if (cycle.remainingMs > CYCLE.warningMs && remainingMs <= CYCLE.warningMs) {
+    events.push('raid-warning');
+  }
+  if (remainingMs === 0) {
+    events.push('raid-start');
+    return { cycle: { phase: 'raid', day: cycle.day, remainingMs: 0 }, events };
+  }
+  return { cycle: { ...cycle, remainingMs }, events };
 }
 
 /** After a won raid: next day, dig phase, full CYCLE.digPhaseMs. */
 export function endRaid(cycle: Cycle): Cycle {
-  void cycle;
-  return notImplemented('T10');
+  return { phase: 'dig', day: cycle.day + 1, remainingMs: CYCLE.digPhaseMs };
 }
