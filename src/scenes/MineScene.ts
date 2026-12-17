@@ -126,6 +126,11 @@ export class MineScene extends Phaser.Scene {
     const result = step(state, input, dtMs);
     this.registry.set('state', result.state);
     this.draw(result.state);
+
+    // Raid started: hand the game loop over to RaidScene.
+    if (result.state.cycle.phase === 'raid') {
+      this.scene.start('raid');
+    }
   }
 
   /** Held keys and touch zone -> one direction; plus any one-off shop action from the registry. */
