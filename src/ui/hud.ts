@@ -1,6 +1,9 @@
 // T17: HUD text and shop options. Pure: no Phaser.
 import type { GameState, ShopAction } from '../core/types';
-import { notImplemented } from '../core/notImplemented';
+import { CYCLE, OIL, RAID, WORLD } from '../core/balance';
+import { cargoCapacity, cargoCount, cargoValue } from '../core/cargo';
+import { refillCost } from '../core/oil';
+import { upgradeCost } from '../core/shop';
 
 export interface HudText {
   /** `Depth ${y * WORLD.metresPerTile} m` */
@@ -22,8 +25,27 @@ export interface HudText {
 }
 
 export function formatHud(state: GameState): HudText {
-  void state;
-  return notImplemented('T17');
+  const depth = `Depth ${state.player.y * WORLD.metresPerTile} m`;
+  const oil = `Oil ${Math.ceil(state.oil)}/${OIL.capacity}`;
+  const cargo = `Cargo ${cargoCount(state.cargo)}/${cargoCapacity(state.bagLevel)}`;
+  const coins = `Coins ${state.coins}`;
+
+  let timer: string;
+  let warning: boolean;
+  if (state.cycle.phase === 'dig') {
+    const totalSeconds = Math.ceil(state.cycle.remainingMs / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    const padded = seconds < 10 ? `0${seconds}` : `${seconds}`;
+    timer = `Raid in ${minutes}:${padded}`;
+    warning = state.cycle.remainingMs <= CYCLE.warningMs;
+  } else {
+    const gateHp = state.raid?.gateHp ?? RAID.gateHp;
+    timer = `RAID! Gate ${gateHp}/${RAID.gateHp}`;
+    warning = false;
+  }
+
+  return { depth, oil, cargo, coins, timer, warning };
 }
 
 export interface ShopOption {
@@ -32,6 +54,11 @@ export interface ShopOption {
   /** Coins this costs (sell: null). null when not applicable or maxed out. */
   readonly cost: number | null;
   readonly enabled: boolean;
+}
+
+/** True when the shop is open: the phase is 'dig', the player is at y = 0 and not digging. */
+export function isShopOpen(state: GameState): boolean {
+  return state.cycle.phase === 'dig' && state.player.y === 0 && state.dig === null;
 }
 
 /**
@@ -44,6 +71,38 @@ export interface ShopOption {
  * refill enabled if oil < OIL.capacity and coins >= 1.
  */
 export function shopView(state: GameState): ShopOption[] {
-  void state;
-  return notImplemented('T17');
+  const atSurface = isShopOpen(state);
+
+  const sellEnabled = atSurface && cargoCount(state.cargo) > 0;
+  const sell: ShopOption = {
+    action: 'sell',
+    label: `Sell cargo (+${cargoValue(state.cargo)})`,
+    cost: null,
+    enabled: sellEnabled,
+  };
+
+  const drillCost = upgradeCost('drill', state.drillLevel);
+  const drill: ShopOption = {
+    action: 'buy-drill',
+    label: drillCost === null ? 'Drill MAX' : `Drill level ${state.drillLevel + 1}`,
+    cost: drillCost,
+    enabled: atSurface && drillCost !== null && state.coins >= drillCost,
+  };
+
+  const bagCost = upgradeCost('bag', state.bagLevel);
+  const bag: ShopOption = {
+    action: 'buy-bag',
+    label: bagCost === null ? 'Bag MAX' : `Bag level ${state.bagLevel + 1}`,
+    cost: bagCost,
+    enabled: atSurface && bagCost !== null && state.coins >= bagCost,
+  };
+
+  const refill: ShopOption = {
+    action: 'refill',
+    label: 'Refill oil',
+    cost: refillCost(state.oil),
+    enabled: atSurface && state.oil < OIL.capacity && state.coins >= 1,
+  };
+
+  return [sell, drill, bag, refill];
 }
