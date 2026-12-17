@@ -37,6 +37,12 @@ After T19, the core loop is playable on the preview link from start to game over
 | T18 | Raid screen | T15, T17 | **Owner checks preview** |
 | T19 | Wire up the game | T16, T17, T18 | **Owner checks preview** |
 
+## After milestone 1
+
+| Ticket | What | Depends on | Merge rule |
+|---|---|---|---|
+| T20 | Message when the bag is full | T17 | Opus merges |
+
 ## Test coverage
 
 | | Visible (Qwen sees) | Hidden (CI only) |
