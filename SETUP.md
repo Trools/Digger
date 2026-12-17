@@ -51,13 +51,13 @@ Together: the worker can only create and push `qwen/...` branches, and nothing r
 
 A token from **your** account acts as you. You're an admin and on the bypass list, so the rulesets would not stop it, and you couldn't approve "your own" pull requests. So the worker gets its own account:
 
-1. Sign out of GitHub (or use a private browser window) and create a new account, for example **`trools-qwen`**. GitHub allows one extra "machine account" per person; use a separate email address (a `+qwen` alias of your own email often works).
-2. As **you**, in the Digger repo: **Settings → Collaborators → Add people → `trools-qwen`**, role **Write** (not Maintain, not Admin). Accept the invite as `trools-qwen`.
-3. As **`trools-qwen`**: **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**:
+1. Sign out of GitHub (or use a private browser window) and create a new account: **`QWENgine`**. GitHub allows one extra "machine account" per person; use a separate email address (a `+qwen` alias of your own email often works).
+2. As **you**, in the Digger repo: **Settings → Collaborators → Add people → `QWENgine`**, role **Write** (not Maintain, not Admin). Accept the invite as `QWENgine`.
+3. As **`QWENgine`**: **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**:
    - Note: `digger-worker`, expiry: 90 days
    - Scopes: tick **`repo`** only. **Do NOT tick `workflow`**: that's what stops the worker from changing CI.
    - (A classic token is needed because fine-grained tokens can't be used on another person's repository. The account only has access to Digger, so `repo` only reaches Digger.)
-4. Keep the token somewhere safe; we'll install it on the P16 with the runner.
+4. Keep the token somewhere safe; you enter it on the server (also called QWENgine) when you install the runner.
 
 Result: the worker is not an admin and not on the bypass list, so it can only push `qwen/...` branches and open pull requests, and you (or the Opus reviewer acting for you) approve and merge.
 
@@ -82,4 +82,4 @@ node scripts/create-issues.mjs --apply   # creates 7 labels and 19 issues
 - **Issues** shows T01–T19 with labels.
 - **Settings → Rules** shows both rulesets as Active.
 
-Next step: the worker (runner script on the P16) and the Opus review agent.
+Next step: install the worker on QWENgine, see [`runner/README.md`](runner/README.md). After that: the Opus review agent.

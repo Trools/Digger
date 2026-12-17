@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:hidden": "vitest run --config vitest.hidden.config.ts",
+    "test:runner": "node --test runner/runner.test.mjs",
     "gate": "npm run lint && npm run typecheck && npm test && node scripts/check-scope.mjs"
   },
   "engines": {
