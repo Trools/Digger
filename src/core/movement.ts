@@ -1,5 +1,6 @@
 // T06: what happens when the player presses a direction.
 import type { Direction, MoveResult, World } from './types';
+import { getTile, inBounds } from './grid';
 
 /** Delta applied to the player position for each direction. y grows downward. */
 const DELTAS: Readonly<Record<Direction, { dx: number; dy: number }>> = {
@@ -25,11 +26,11 @@ export function resolveMove(world: World, x: number, y: number, dir: Direction):
   const ty = y + dy;
 
   // Out of bounds: blocked, report the current position.
-  if (tx < 0 || tx >= world.width || ty < 0 || ty >= world.height) {
+  if (!inBounds(world, tx, ty)) {
     return { kind: 'blocked', x, y };
   }
 
-  const tile = world.tiles[ty * world.width + tx];
+  const tile = getTile(world, tx, ty);
 
   // Bedrock can never be dug or walked into.
   if (tile === 'bedrock') {
