@@ -5,6 +5,7 @@ import type { GameState, Input } from '../core/types';
 import { step } from '../core/game';
 import { keyToDirection } from '../ui/input';
 import { gateBarFraction, laneToScreenX, touchToHeroMove } from '../ui/raidView';
+import { clampDt, sceneForState } from '../ui/flow';
 
 const LANE_COLOUR = 0x4a3b2a;
 const GATE_COLOUR = 0x8d6e63;
@@ -115,14 +116,15 @@ export class RaidScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     const state = this.registry.get('state') as GameState;
     const input = this.buildInput();
-    const dtMs = Math.min(Math.max(delta, 0), 100);
+    const dtMs = clampDt(delta);
     const result = step(state, input, dtMs);
     this.registry.set('state', result.state);
     this.draw(result.state);
 
-    // Raid won: back to the mine.
-    if (result.state.cycle.phase === 'dig') {
-      this.scene.start('mine');
+    // Scene switch: raid won -> back to the mine; gate lost -> game over.
+    const next = sceneForState(result.state);
+    if (next !== 'raid') {
+      this.scene.start(next);
     }
   }
 
