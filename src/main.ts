@@ -1,6 +1,8 @@
-// Phaser entry point. T16: the game starts in MineScene. T19 will wire up scene switching.
+// Phaser entry point. T16: the game starts in MineScene. T17: HudScene runs on top.
+// T19 will wire up scene switching.
 import Phaser from 'phaser';
 import { MineScene } from './scenes/MineScene';
+import { HudScene } from './scenes/HudScene';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -12,5 +14,5 @@ new Phaser.Game({
     width: 540,
     height: 960,
   },
-  scene: [MineScene],
+  scene: [MineScene, HudScene],
 });

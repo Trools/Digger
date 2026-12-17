@@ -63,6 +63,9 @@ export class MineScene extends Phaser.Scene {
 
     this.setupKeyboard();
     this.setupTouch(width, height);
+
+    // The HUD runs on top and only reads the state.
+    this.scene.launch('hud');
   }
 
   private setupKeyboard(): void {
